@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>釣りゲーム（進化版）</title>
+<style>
+body { margin:0; background: linear-gradient(#87CEEB,#1E90FF); font-family:sans-serif; text-align:center; }
+canvas { background:#1e90ff; display:block; margin:20px auto; border:3px solid #fff; border-radius:10px; }
+#info { color:white; font-size:18px; }
+#ranking { color:white; margin-top:10px; }
+button { padding:8px 16px; margin-top:10px; }
+</style>
+</head>
+<body>
+<h1>🎣 釣りゲーム</h1>
+<div id="info">スペースで針、連打で巻く！</div>
+<canvas id="game" width="400" height="500"></canvas>
+<button onclick="startGame()">スタート</button>
+<div id="ranking"></div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let hookY=0,isDropping=false,fishes=[],score=0,time=30,playing=false;
+let hookedFish=null;
+
+class Fish{
+ constructor(){
+  this.x=Math.random()*350;
+  this.y=Math.random()*300+100;
+  this.size=20+Math.random()*20;
+  this.speed=1+Math.random()*2;
+  this.rare=Math.random()<0.2;
+  this.color=this.rare?"gold":["#ff7f7f","#ffd966","#9ad0f5"][Math.floor(Math.random()*3)];
+ }
+ update(){ if(!this.caught){ this.x+=this.speed; if(this.x>canvas.width)this.x=-this.size; }}
+ draw(){
+  ctx.fillStyle=this.color;
+  ctx.beginPath();
+  ctx.ellipse(this.x,this.y,this.size,this.size*0.6,0,0,Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle="white";
+  ctx.beginPath();
+  ctx.arc(this.x+this.size*0.4,this.y-this.size*0.2,4,0,Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle="black";
+  ctx.beginPath();
+  ctx.arc(this.x+this.size*0.4,this.y-this.size*0.2,2,0,Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle=this.color;
+  ctx.beginPath();
+  ctx.moveTo(this.x-this.size,this.y);
+  ctx.lineTo(this.x-this.size-10,this.y-10);
+  ctx.lineTo(this.x-this.size-10,this.y+10);
+  ctx.fill();
+ }
+}
+
+function spawnFish(){ if(playing) fishes.push(new Fish()); }
+setInterval(spawnFish,1500);
+
+function update(){
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+
+ ctx.strokeStyle="black";
+ ctx.beginPath();
+ ctx.moveTo(canvas.width/2,0);
+ ctx.lineTo(canvas.width/2,hookY);
+ ctx.stroke();
+ ctx.beginPath();
+ ctx.arc(canvas.width/2,hookY,5,0,Math.PI*2);
+ ctx.fillStyle="black";
+ ctx.fill();
+
+ fishes.forEach((fish,i)=>{
+  // すでに釣れている魚はフックに追従させる
+  if(fish===hookedFish){
+    fish.x=canvas.width/2;
+    fish.y=hookY;
+    fish.draw();
+    return;
+  }
+
+  fish.update();
+  fish.draw();
+
+  // まだ釣れていない場合のみ当たり判定
+  if(!hookedFish && Math.abs(fish.x-canvas.width/2)<fish.size && Math.abs(fish.y-hookY)<fish.size){
+    hookedFish=fish;
+    fish.caught=true;
+    isDropping=false;
+  }
+});
+
+ if(hookedFish){
+  hookedFish.x=canvas.width/2;
+  hookedFish.y=hookY;
+ }
+
+ if(isDropping){ hookY+=5; if(hookY>canvas.height){ hookY=0; isDropping=false; }}
+
+ if(playing){ document.getElementById("info").textContent=`スコア:${score} 残り:${time}s`; }
+
+ requestAnimationFrame(update);
+}
+
+function reel(){
+ if(hookedFish){
+  hookY-=10;
+  if(hookY<=0){
+   score+=hookedFish.rare?50:10;
+   fishes=fishes.filter(f=>f!==hookedFish);
+   hookedFish=null;
+   hookY=0;
+  }
+ }
+}
+
+function startGame(){
+ score=0; time=30; fishes=[]; playing=true; hookedFish=null;
+ const timer=setInterval(()=>{
+  time--;
+  if(time<=0){
+   clearInterval(timer);
+   playing=false;
+   saveScore(score);
+   showRanking();
+   document.getElementById("info").textContent="終了！スコア:"+score;
+  }
+ },1000);
+}
+
+function saveScore(s){
+ let ranks=JSON.parse(localStorage.getItem("fishingRanks")||"[]");
+ ranks.push(s);
+ ranks.sort((a,b)=>b-a);
+ ranks=ranks.slice(0,5);
+ localStorage.setItem("fishingRanks",JSON.stringify(ranks));
+}
+
+function showRanking(){
+ let ranks=JSON.parse(localStorage.getItem("fishingRanks")||"[]");
+ let html="<h3>ランキング</h3>";
+ ranks.forEach((r,i)=>{ html+=`${i+1}位: ${r}<br>`; });
+ document.getElementById("ranking").innerHTML=html;
+}
+
+document.addEventListener("keydown",e=>{
+ // キー押しっぱなし防止
+ if(e.repeat) return;
+
+ // まだ魚がかかっていない → 針を落とす
+ if(e.code==="Space" && !isDropping && playing && !hookedFish){
+   isDropping=true;
+ }
+ // 魚がかかっている時だけ巻く
+ else if(e.code==="Space" && hookedFish){
+   reel();
+ }
+});
+
+update();
+showRanking();
+</script>
+</body>
+</html>
